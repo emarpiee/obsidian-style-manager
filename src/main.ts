@@ -553,6 +553,13 @@ export default class StyleManagerPlugin extends Plugin {
 				);
 			})
 		);
+		this.registerEvent(
+			this.app.workspace.on('system-appearance-changed', (): void => {
+				void this.settingsService.refreshService.trigger(
+					RefreshLevel.UI_ONLY
+				);
+			})
+		);
 
 		void this.settingsService.refreshService.trigger(RefreshLevel.PARSE_CSS);
 		void this.parseAllSnippetMetadata();

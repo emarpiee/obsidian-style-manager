@@ -16,6 +16,9 @@ export class ThemeService {
 	public isApplyingPersistentTheme: boolean = false;
 	public isApplyingVisualTheme: boolean = false;
 
+	private mediaQueryList: MediaQueryList | null = null;
+	private mediaQueryListener: ((e: MediaQueryListEvent) => void) | null = null;
+
 	constructor(private deps: ThemeServiceDeps) {}
 
 	/**
@@ -278,8 +281,85 @@ export class ThemeService {
 		return modified;
 	}
 
+	/**
+	 * Registers a listener for system color scheme changes (prefers-color-scheme: dark).
+	 * Automatically re-applies the appearance when set to system mode.
+	 */
+	public setupSystemAppearanceListener(): void {
+		if (typeof window === 'undefined' || !window.matchMedia) return;
+		this.cleanupSystemAppearanceListener();
+
+		try {
+			this.mediaQueryList = window.matchMedia('(prefers-color-scheme: dark)');
+			this.mediaQueryListener = (e: MediaQueryListEvent): void => {
+				const currentAppearance = this.deps.getSetting(
+					StorageKeys.APPEARANCE
+				) as string;
+				const isFollowSync =
+					!currentAppearance || currentAppearance === 'system';
+				if (isFollowSync) {
+					Logger.log(
+						`Style Manager | System appearance changed to ${
+							e.matches ? 'dark' : 'light'
+						}. Updating theme.`
+					);
+					this.applyAppearance('system');
+					this.deps.triggerEvent('system-appearance-changed');
+				}
+			};
+
+			if (this.mediaQueryList.addEventListener) {
+				this.mediaQueryList.addEventListener(
+					'change',
+					this.mediaQueryListener
+				);
+			} else if ('addListener' in this.mediaQueryList) {
+				(
+					this.mediaQueryList as unknown as {
+						addListener: (cb: (e: MediaQueryListEvent) => void) => void;
+					}
+				).addListener(this.mediaQueryListener);
+			}
+		} catch (e) {
+			Logger.error(
+				'Style Manager | Error setting up system appearance listener:',
+				e
+			);
+		}
+	}
+
+	/**
+	 * Removes the system color scheme change listener.
+	 */
+	public cleanupSystemAppearanceListener(): void {
+		if (this.mediaQueryList && this.mediaQueryListener) {
+			try {
+				if (this.mediaQueryList.removeEventListener) {
+					this.mediaQueryList.removeEventListener(
+						'change',
+						this.mediaQueryListener
+					);
+				} else if ('removeListener' in this.mediaQueryList) {
+					(
+						this.mediaQueryList as unknown as {
+							removeListener: (cb: (e: MediaQueryListEvent) => void) => void;
+						}
+					).removeListener(this.mediaQueryListener);
+				}
+			} catch (e) {
+				Logger.error(
+					'Style Manager | Error cleaning up system appearance listener:',
+					e
+				);
+			}
+		}
+		this.mediaQueryList = null;
+		this.mediaQueryListener = null;
+	}
+
 	/** Installs monkey-patches on vault.getConfig/setConfig and customCss.setTheme. */
 	installPatches(): void {
+		this.setupSystemAppearanceListener();
 		this.deps.bridge.installPatches(
 			() => (this.deps.getSetting(StorageKeys.THEME) as string) || '',
 			(theme: string) =>
@@ -316,11 +396,13 @@ export class ThemeService {
 
 	/** Removes all monkey-patches. */
 	uninstallPatches(): void {
+		this.cleanupSystemAppearanceListener();
 		this.deps.bridge.uninstallPatches();
 	}
 
 	/** Full cleanup: uninstall patches, remove session overrides. */
 	cleanup(): void {
+		this.cleanupSystemAppearanceListener();
 		this.uninstallPatches();
 		document.getElementById('style-manager-session-theme')?.remove();
 
