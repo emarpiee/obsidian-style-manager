@@ -53,6 +53,12 @@ export class StyleGenerator {
 	private styleEl: HTMLStyleElement;
 	public config: MappedSettings = {};
 	public gradients: Record<string, ColorGradient[]> = {};
+	/**
+	 * Body classes added by Style Manager. Only these are removed again, so classes
+	 * Obsidian (or another plugin) set itself, e.g. `native-scrollbars`, survive a
+	 * refresh even when a theme exposes the same class name as a select option.
+	 */
+	private addedClasses: Set<string> = new Set();
 
 	constructor(
 		private plugin: StyleManagerPlugin,
@@ -84,7 +90,14 @@ export class StyleGenerator {
 	 * Injects generated CSS variables into the style tag.
 	 */
 	public setCSSVariables(): void {
-		const [vars, themedLight, themedDark] = this.generateVariableArrays(
+		const [
+			vars,
+			themedLight,
+			themedDark,
+			defaultVars,
+			defaultLight,
+			defaultDark,
+		] = this.generateVariableArrays(
 			this.getSettings(),
 			this.config,
 			this.gradients,
@@ -104,7 +117,18 @@ export class StyleGenerator {
 				''
 			);
 
+		// Schema defaults use :where() (zero specificity) so any rule in the theme
+		// or a snippet overrides them. User overrides keep normal specificity.
 		const css = `
+			:where(body.css-settings-manager, body.style-manager-css) {
+				${reduceVars(defaultVars)}
+			}
+			:where(body.theme-light.css-settings-manager, body.theme-light.style-manager-css) {
+				${reduceVars(defaultLight)}
+			}
+			:where(body.theme-dark.css-settings-manager, body.theme-dark.style-manager-css) {
+				${reduceVars(defaultDark)}
+			}
 			body.css-settings-manager, body.style-manager-css {
 				${reduceVars(vars)}
 			}
@@ -143,7 +167,7 @@ export class StyleGenerator {
 						value === true ||
 						(value === undefined && settingWithDefault.default === true)
 					) {
-						document.body.classList.add(setting.id);
+						this.addClass(setting.id);
 					}
 				} else if (setting.type === SettingType.CLASS_SELECT) {
 					const multiToggle = setting as CSSSetting & {
@@ -161,7 +185,7 @@ export class StyleGenerator {
 					}
 
 					if (value !== 'none') {
-						document.body.classList.add(value);
+						this.addClass(value);
 					}
 				}
 			});
@@ -169,31 +193,24 @@ export class StyleGenerator {
 	}
 
 	/**
-	 * Removes all Style Manager managed classes from the main document body.
+	 * Adds a class to the body and records it as Style Manager-owned, unless it was
+	 * already present (set by Obsidian or another plugin), in which case we leave
+	 * ownership with whoever added it.
+	 */
+	private addClass(cls: string): void {
+		if (!cls) return;
+		const classList = document.body.classList;
+		if (classList.contains(cls) && !this.addedClasses.has(cls)) return;
+		classList.add(cls);
+		this.addedClasses.add(cls);
+	}
+
+	/**
+	 * Removes the classes Style Manager added to the main document body.
 	 */
 	public removeClasses(): void {
-		Object.keys(this.config).forEach((section) => {
-			const sectionConfig = this.config[section];
-
-			Object.keys(sectionConfig).forEach((settingId) => {
-				const setting = sectionConfig[settingId];
-
-				if (setting.type === SettingType.CLASS_TOGGLE) {
-					document.body.classList.remove(setting.id);
-				} else if (setting.type === SettingType.CLASS_SELECT) {
-					const multiToggle = setting as CSSSetting & {
-						options?: Array<string | { value: string }>;
-					};
-					(multiToggle.options || []).forEach((v) => {
-						if (typeof v === 'string') {
-							document.body.classList.remove(v);
-						} else {
-							document.body.classList.remove(v.value);
-						}
-					});
-				}
-			});
-		});
+		this.addedClasses.forEach((cls) => document.body.classList.remove(cls));
+		this.addedClasses.clear();
 	}
 
 	/**
@@ -229,7 +246,14 @@ export class StyleGenerator {
 		config: MappedSettings,
 		gradients: Record<string, ColorGradient[]>,
 		bridge: ObsidianBridge
-	): [VariableKV, VariableKV, VariableKV] {
+	): [
+		VariableKV,
+		VariableKV,
+		VariableKV,
+		VariableKV,
+		VariableKV,
+		VariableKV,
+	] {
 		const resolveColor = (
 			val: string,
 			mode: 'light' | 'dark' | 'current',
@@ -424,8 +448,13 @@ export class StyleGenerator {
 		}
 
 		// Pass 2: For every setting in the schema that has no user override, emit its
-		// schema default as a CSS variable. This ensures defaults are always applied
-		// and CSS variables are never missing just because the user hasn't touched them.
+		// schema default as a CSS variable so variables are never missing just because
+		// the user hasn't touched them. Defaults are kept in separate buckets and rendered
+		// with zero specificity (see setCSSVariables) so the theme's own rules always win
+		// over them, e.g. palette variants like `.theme-light.uw-coral { --foam-rgb: … }`.
+		const defaultVars: VariableKV = [];
+		const defaultLight: VariableKV = [];
+		const defaultDark: VariableKV = [];
 		for (const sectionId in config) {
 			const section = config[sectionId];
 			for (const settingId in section) {
@@ -442,7 +471,7 @@ export class StyleGenerator {
 							s.default !== null &&
 							(s.default as unknown) !== '#'
 						) {
-							vars.push({
+							defaultVars.push({
 								key: s.id,
 								value: `${s.default}${s.format || ''}`,
 								important: false,
@@ -458,7 +487,7 @@ export class StyleGenerator {
 							let text = s.default.toString();
 							if (s.quotes) text = text !== `""` ? `'${text}'` : ``;
 							if (text !== '') {
-								vars.push({ key: s.id, value: text, important: false });
+								defaultVars.push({ key: s.id, value: text, important: false });
 							}
 						}
 						break;
@@ -472,7 +501,7 @@ export class StyleGenerator {
 							gradientCandidates
 						);
 						if (resolvedColor && chroma.valid(resolvedColor)) {
-							vars.push(
+							defaultVars.push(
 								...this.generateColorVariables(
 									s.id,
 									s.format,
@@ -513,7 +542,7 @@ export class StyleGenerator {
 							resolvedLight &&
 							chroma.valid(resolvedLight)
 						) {
-							themedLight.push(
+							defaultLight.push(
 								...this.generateColorVariables(
 									s.id,
 									s.format,
@@ -550,7 +579,7 @@ export class StyleGenerator {
 							resolvedDark &&
 							chroma.valid(resolvedDark)
 						) {
-							themedDark.push(
+							defaultDark.push(
 								...this.generateColorVariables(
 									s.id,
 									s.format,
@@ -690,7 +719,7 @@ export class StyleGenerator {
 			});
 		});
 
-		return [vars, themedLight, themedDark];
+		return [vars, themedLight, themedDark, defaultVars, defaultLight, defaultDark];
 	}
 
 	private generateColorVariables(
