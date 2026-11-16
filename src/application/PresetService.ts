@@ -1,6 +1,13 @@
 import { normalizePath } from 'obsidian';
 
-import { ExportKeys, PreferencesKeys, StorageKeys } from '../constants';
+import {
+	ExportKeys,
+	FONTS_SECTION_ID,
+	FONT_KEYS,
+	PreferencesKeys,
+	StorageKeys,
+	isFontKey,
+} from '../constants';
 import StyleManagerPlugin from '../main';
 import { PrefixMetadata, Preset } from '../types';
 
@@ -204,6 +211,14 @@ export class PresetService {
 			data[StorageKeys.ACCENT_COLOR] = accent;
 		}
 
+		// 6. Explicitly Capture Fonts (interface / text / monospace)
+		for (const key of FONT_KEYS) {
+			const font = settings[key];
+			if (typeof font === 'string') {
+				data[key] = font;
+			}
+		}
+
 		return data;
 	}
 
@@ -241,6 +256,11 @@ export class PresetService {
 				} else if (
 					key === StorageKeys.ACCENT_COLOR &&
 					targetPrefixes.includes('__accentColor')
+				) {
+					filteredData[key] = data[key];
+				} else if (
+					isFontKey(key) &&
+					targetPrefixes.includes(FONTS_SECTION_ID)
 				) {
 					filteredData[key] = data[key];
 				}
@@ -322,7 +342,8 @@ export class PresetService {
 				(key === StorageKeys.THEME && targetPrefixes.includes('__theme')) ||
 				(key === StorageKeys.APPEARANCE && targetPrefixes.includes('__appearance')) ||
 				(key === StorageKeys.SNIPPETS && targetPrefixes.includes('__snippets')) ||
-				(key === StorageKeys.ACCENT_COLOR && targetPrefixes.includes('__accentColor'))
+				(key === StorageKeys.ACCENT_COLOR && targetPrefixes.includes('__accentColor')) ||
+				(isFontKey(key) && targetPrefixes.includes(FONTS_SECTION_ID))
 			) {
 				matchesPrefix = true;
 			}
@@ -439,6 +460,11 @@ export class PresetService {
 						} else if (
 							key === StorageKeys.ACCENT_COLOR &&
 							targetPrefixes.includes('__accentColor')
+						) {
+							delete targetPreset.data[key];
+						} else if (
+							isFontKey(key) &&
+							targetPrefixes.includes(FONTS_SECTION_ID)
 						) {
 							delete targetPreset.data[key];
 						}

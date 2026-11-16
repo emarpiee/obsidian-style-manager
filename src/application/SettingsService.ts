@@ -1,6 +1,12 @@
 import { Events } from 'obsidian';
 
-import { PreferencesKeys, StorageKeys } from '../constants';
+import {
+	FONTS_SECTION_ID,
+	FONT_KEYS,
+	PreferencesKeys,
+	StorageKeys,
+	isFontKey,
+} from '../constants';
 import type StyleManagerPlugin from '../main';
 import {
 	ParsedCSSSettings,
@@ -325,6 +331,7 @@ export class SettingsService extends Events {
 			this.settings[StorageKeys.ACCENT_COLOR] as string,
 			persistAccent
 		);
+		this.applyFonts(this.settings, persistAccent);
 
 		if (wasAdopted && this.isSafeToSave) {
 			void this.save({ silent: true });
@@ -343,7 +350,8 @@ export class SettingsService extends Events {
 					key === StorageKeys.THEME ||
 					key === StorageKeys.APPEARANCE ||
 					key === StorageKeys.ACCENT_COLOR ||
-					key === StorageKeys.SNIPPETS
+					key === StorageKeys.SNIPPETS ||
+					isFontKey(key)
 				) {
 					delete merged[key];
 				}
@@ -357,6 +365,7 @@ export class SettingsService extends Events {
 					key === StorageKeys.APPEARANCE ||
 					key === StorageKeys.ACCENT_COLOR ||
 					key === StorageKeys.SNIPPETS ||
+					isFontKey(key) ||
 					key === '_manager_presets' ||
 					key === '_manager_schedules'
 				) {
@@ -384,6 +393,11 @@ export class SettingsService extends Events {
 
 	applyAccentColor(color: string, persist: boolean = false): void {
 		this.themeService.applyAccentColor(color, persist);
+	}
+
+	/** Applies the font keys present in `fonts` (see ThemeService.applyFonts). */
+	applyFonts(fonts: Record<string, unknown>, persist: boolean = false): void {
+		this.themeService.applyFonts(fonts, persist);
 	}
 
 	/**
@@ -466,6 +480,7 @@ export class SettingsService extends Events {
 			StorageKeys.APPEARANCE,
 			StorageKeys.SNIPPETS,
 			StorageKeys.ACCENT_COLOR,
+			...FONT_KEYS,
 		];
 		for (const key of coreKeys) {
 			if (this.sharedSettings[key] !== undefined) {
@@ -722,6 +737,13 @@ export class SettingsService extends Events {
 		}
 
 		this.updateMerged();
+
+		// Fonts are applied after updateMerged(): Obsidian re-reads them through the
+		// patched vault.getConfig, which serves the merged settings.
+		if (Object.keys(updates).some(isFontKey)) {
+			this.applyFonts(updates, persist);
+		}
+
 		const hasStyleChange = Object.keys(updates).some((key) =>
 			this.isStyleSetting(key)
 		);
@@ -763,7 +785,8 @@ export class SettingsService extends Events {
 			sectionId === StorageKeys.THEME ||
 			sectionId === StorageKeys.APPEARANCE ||
 			sectionId === StorageKeys.ACCENT_COLOR ||
-			sectionId === StorageKeys.SNIPPETS
+			sectionId === StorageKeys.SNIPPETS ||
+			isFontKey(sectionId)
 		) {
 			key = settingId;
 		} else {
@@ -785,7 +808,8 @@ export class SettingsService extends Events {
 			key === StorageKeys.THEME ||
 			key === StorageKeys.APPEARANCE ||
 			key === StorageKeys.ACCENT_COLOR ||
-			key === StorageKeys.SNIPPETS;
+			key === StorageKeys.SNIPPETS ||
+			isFontKey(key);
 		const isIsolate = this.isolateModeService.isIsolateMode();
 
 		if (keyMatched(key)) {
@@ -797,6 +821,7 @@ export class SettingsService extends Events {
 				this.applyAccentColor('#8a5cf5', !isIsolate);
 			else if (key === StorageKeys.SNIPPETS)
 				await this.applySnippets([], isIsolate);
+			else if (isFontKey(key)) this.applyFonts({ [key]: '' }, !isIsolate);
 		}
 
 		if (options?.silentUI) {
@@ -855,6 +880,11 @@ export class SettingsService extends Events {
 			targetBuffer[StorageKeys.SNIPPETS] = [];
 			modified = true;
 		}
+		if (sectionIds.includes(FONTS_SECTION_ID)) {
+			// '' = Obsidian's default font
+			FONT_KEYS.forEach((key) => (targetBuffer[key] = ''));
+			modified = true;
+		}
 
 		if (modified && !skipSave) {
 			this.updateMerged();
@@ -868,6 +898,11 @@ export class SettingsService extends Events {
 				this.applyAccentColor('#8a5cf5', !isIsolate);
 			if (sectionIds.includes('__snippets'))
 				await this.applySnippets([], isIsolate);
+			if (sectionIds.includes(FONTS_SECTION_ID))
+				this.applyFonts(
+					Object.fromEntries(FONT_KEYS.map((key) => [key, ''])),
+					!isIsolate
+				);
 
 			if (options?.silentUI) {
 				void this.refreshService.trigger(RefreshLevel.STYLES_ONLY);
@@ -881,6 +916,7 @@ export class SettingsService extends Events {
 				__appearance: 'appearance',
 				__accentColor: 'color accent',
 				__snippets: 'snippets',
+				[FONTS_SECTION_ID]: 'fonts',
 			};
 			const resetCoreItems = sectionIds
 				.filter((id) => id in coreMapping)
@@ -945,7 +981,8 @@ export class SettingsService extends Events {
 				key === StorageKeys.THEME ||
 				key === StorageKeys.APPEARANCE ||
 				key === StorageKeys.ACCENT_COLOR ||
-				key === StorageKeys.SNIPPETS;
+				key === StorageKeys.SNIPPETS ||
+				isFontKey(key);
 
 			if (keyMatched(sectionId)) {
 				if (sectionId === StorageKeys.THEME)
@@ -956,6 +993,8 @@ export class SettingsService extends Events {
 					this.applyAccentColor('#8a5cf5', !isIsolate);
 				else if (sectionId === StorageKeys.SNIPPETS)
 					await this.applySnippets([], isIsolate);
+				else if (isFontKey(sectionId))
+					this.applyFonts({ [sectionId]: '' }, !isIsolate);
 			}
 
 			if (options?.silentUI) {

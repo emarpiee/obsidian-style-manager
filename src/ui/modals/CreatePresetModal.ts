@@ -5,6 +5,7 @@ import { ConfirmModal } from './ConfirmModal';
 import { PresetSuggestModal } from './PresetSuggestModal';
 
 import { PresetService } from '../../application/PresetService';
+import { FONTS_SECTION_ID } from '../../constants';
 import { PrefixMetadata, Preset } from '../../types';
 import {
 	renderAccentBadge,
@@ -46,6 +47,10 @@ export class CreatePresetModal extends Modal {
 
 		if (this.prefixes.some((p) => p.id === '__accentColor')) {
 			this.selectedPrefixes.add('__accentColor');
+		}
+
+		if (this.prefixes.some((p) => p.id === FONTS_SECTION_ID)) {
+			this.selectedPrefixes.add(FONTS_SECTION_ID);
 		}
 	}
 
@@ -232,18 +237,21 @@ export class CreatePresetModal extends Modal {
 		const appearanceItem = this.prefixes.find((p) => p.id === '__appearance');
 		const snippetItem = this.prefixes.find((p) => p.id === '__snippets');
 		const accentItem = this.prefixes.find((p) => p.id === '__accentColor');
+		const fontsItem = this.prefixes.find((p) => p.id === FONTS_SECTION_ID);
 		const otherPrefixes = this.prefixes.filter(
 			(p) =>
 				p.id !== '__theme' &&
 				p.id !== '__appearance' &&
 				p.id !== '__snippets' &&
-				p.id !== '__accentColor'
+				p.id !== '__accentColor' &&
+				p.id !== FONTS_SECTION_ID
 		);
 
 		const sortedPrefixes = [];
 		if (themeItem) sortedPrefixes.push(themeItem);
 		if (appearanceItem) sortedPrefixes.push(appearanceItem);
 		if (accentItem) sortedPrefixes.push(accentItem);
+		if (fontsItem) sortedPrefixes.push(fontsItem);
 		if (snippetItem) sortedPrefixes.push(snippetItem);
 		sortedPrefixes.push(...otherPrefixes);
 
@@ -253,7 +261,7 @@ export class CreatePresetModal extends Modal {
 			const isSnippets = prefix.id === '__snippets';
 			const isAccent = prefix.id === '__accentColor';
 			const item = container.createDiv({
-				cls: `style-manager-reset-item ${isTheme ? 'is-theme-item' : ''} ${isAppearance ? 'is-appearance-item' : ''} ${isSnippets ? 'is-snippets-item' : ''} ${isAccent ? 'is-accent-item' : ''}`,
+				cls: `style-manager-reset-item ${isTheme ? 'is-theme-item' : ''} ${isAppearance ? 'is-appearance-item' : ''} ${isSnippets ? 'is-snippets-item' : ''} ${isAccent ? 'is-accent-item' : ''} ${prefix.id === FONTS_SECTION_ID ? 'is-fonts-item' : ''}`,
 			});
 
 			const checkbox = item.createEl('input', { type: 'checkbox' });
@@ -306,6 +314,11 @@ export class CreatePresetModal extends Modal {
 					prefix.value as string
 				);
 				setIcon(iconContainer, 'paint-bucket');
+				nameEl.prepend(iconContainer);
+			} else if (prefix.id === FONTS_SECTION_ID) {
+				const iconContainer = activeWindow.createSpan();
+				iconContainer.className = 'style-manager-fonts-icon';
+				setIcon(iconContainer, 'type');
 				nameEl.prepend(iconContainer);
 			}
 

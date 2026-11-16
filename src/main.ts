@@ -717,6 +717,8 @@ export default class StyleManagerPlugin extends Plugin {
 			this.settingsService.applyAccentColor(accent as string, persist);
 		}
 
+		this.settingsService.applyFonts(settings, persist);
+
 		await this.settingsService.syncSnippetState({
 			skipAdopt: options?.skipAdopt,
 		});

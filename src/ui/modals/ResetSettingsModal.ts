@@ -1,5 +1,6 @@
 import { App, Modal, Setting, setIcon } from 'obsidian';
 
+import { FONTS_SECTION_ID } from '../../constants';
 import StyleManagerPlugin from '../../main';
 import {
 	renderAccentBadge,
@@ -116,7 +117,13 @@ export class ResetSettingsModal extends Modal {
 	private renderList(container: HTMLElement): void {
 		container.empty();
 
-		const coreIds = ['__theme', '__appearance', '__accentColor', '__snippets'];
+		const coreIds = [
+			'__theme',
+			'__appearance',
+			'__accentColor',
+			FONTS_SECTION_ID,
+			'__snippets',
+		];
 		const coreSections = this.sections
 			.filter((s) => coreIds.includes(s.id))
 			.sort((a, b) => coreIds.indexOf(a.id) - coreIds.indexOf(b.id));
@@ -130,7 +137,7 @@ export class ResetSettingsModal extends Modal {
 			const isSnippets = section.id === '__snippets';
 
 			const item = container.createDiv({
-				cls: `style-manager-reset-item ${isTheme ? 'is-theme-item' : ''} ${isAppearance ? 'is-appearance-item' : ''} ${isAccent ? 'is-accent-item' : ''} ${isSnippets ? 'is-snippets-item' : ''}`,
+				cls: `style-manager-reset-item ${isTheme ? 'is-theme-item' : ''} ${isAppearance ? 'is-appearance-item' : ''} ${isAccent ? 'is-accent-item' : ''} ${section.id === FONTS_SECTION_ID ? 'is-fonts-item' : ''} ${isSnippets ? 'is-snippets-item' : ''}`,
 			});
 
 			const checkbox = item.createEl('input', { type: 'checkbox' });
@@ -174,6 +181,11 @@ export class ResetSettingsModal extends Modal {
 				const iconContainer = activeWindow.createSpan();
 				iconContainer.className = 'style-manager-snippets-icon';
 				setIcon(iconContainer, 'file-code');
+				nameEl.prepend(iconContainer);
+			} else if (section.id === FONTS_SECTION_ID) {
+				const iconContainer = activeWindow.createSpan();
+				iconContainer.className = 'style-manager-fonts-icon';
+				setIcon(iconContainer, 'type');
 				nameEl.prepend(iconContainer);
 			}
 

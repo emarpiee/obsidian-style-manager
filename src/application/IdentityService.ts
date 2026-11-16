@@ -1,4 +1,4 @@
-import { StorageKeys } from '../constants';
+import { StorageKeys, isFontKey } from '../constants';
 import { DeviceLocker, IdentityStorageAdapter } from '../types';
 
 import { generateUuid } from '../utils/CommonUtils';
@@ -70,7 +70,8 @@ export class IdentityService {
 						key === StorageKeys.THEME ||
 						key === StorageKeys.APPEARANCE ||
 						key === StorageKeys.ACCENT_COLOR ||
-						key === StorageKeys.SNIPPETS
+						key === StorageKeys.SNIPPETS ||
+						isFontKey(key)
 					) {
 						delete locker.isolateSettings[key];
 					}

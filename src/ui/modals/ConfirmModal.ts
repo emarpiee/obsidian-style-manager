@@ -1,6 +1,13 @@
 import { App, Modal, Setting } from 'obsidian';
 import type StyleManagerPlugin from '../../main';
+import { StorageKeys } from '../../constants';
 import type { CSSSetting } from '../../types';
+
+const FONT_DISPLAY_NAMES: Record<string, string> = {
+	[StorageKeys.FONT_INTERFACE]: 'Interface font',
+	[StorageKeys.FONT_TEXT]: 'Text font',
+	[StorageKeys.FONT_MONOSPACE]: 'Monospace font',
+};
 
 export class ConfirmModal extends Modal {
 	title: string;
@@ -172,6 +179,7 @@ export class ConfirmModal extends Modal {
 									else if (rawKey === '__appearance') displayName = 'Appearance';
 									else if (rawKey === '__snippets') displayName = 'Snippets';
 									else if (rawKey === '__accentColor') displayName = 'Accent color';
+									else if (FONT_DISPLAY_NAMES[rawKey]) displayName = FONT_DISPLAY_NAMES[rawKey];
 									else if (setting && setting.title) {
 										displayName = setting.title;
 									}
@@ -212,6 +220,7 @@ export class ConfirmModal extends Modal {
 								if (key === '__appearance') return 'Appearance';
 								if (key === '__snippets') return 'Snippets';
 								if (key === '__accentColor') return 'Accent color';
+								if (FONT_DISPLAY_NAMES[key]) return FONT_DISPLAY_NAMES[key];
 								if (key.includes('@@')) {
 									const parts = key.split('@@');
 									const settingId = parts[1];

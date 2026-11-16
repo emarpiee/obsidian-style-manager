@@ -1385,14 +1385,16 @@ body.is-mobile .style-manager-plugin .setting-item.style-manager-item-row {
 .is-theme-item,
 .is-appearance-item,
 .is-snippets-item,
-.is-accent-item {
+.is-accent-item,
+.is-fonts-item {
 	border-left: 3px solid var(--interactive-accent);
 }
 
 .style-manager-theme-icon,
 .style-manager-appearance-icon,
 .style-manager-snippets-icon,
-.style-manager-accent-icon {
+.style-manager-accent-icon,
+.style-manager-fonts-icon {
 	display: inline-flex;
 	align-items: center;
 	margin-right: 8px;
@@ -1402,7 +1404,8 @@ body.is-mobile .style-manager-plugin .setting-item.style-manager-item-row {
 .style-manager-theme-icon svg,
 .style-manager-appearance-icon svg,
 .style-manager-snippets-icon svg,
-.style-manager-accent-icon svg {
+.style-manager-accent-icon svg,
+.style-manager-fonts-icon svg {
 	width: 14px;
 	height: 14px;
 }
