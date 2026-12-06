@@ -104,17 +104,50 @@ export class StyleGenerator {
 				''
 			);
 
-		const css = `
-			body.css-settings-manager, body.style-manager-css {
-				${reduceVars(vars)}
-			}
-			body.theme-light.css-settings-manager, body.theme-light.style-manager-css {
-				${reduceVars(themedLight)}
-			}
-			body.theme-dark.css-settings-manager, body.theme-dark.style-manager-css {
-				${reduceVars(themedDark)}
-			}
-		`
+		const defaultVars = vars.filter(
+			(v) => !v.important && v.key !== 'sm-style-heading-position'
+		);
+		const overrideVars = vars.filter(
+			(v) => v.important || v.key === 'sm-style-heading-position'
+		);
+		const defaultLight = themedLight.filter((v) => !v.important);
+		const overrideLight = themedLight.filter((v) => v.important);
+		const defaultDark = themedDark.filter((v) => !v.important);
+		const overrideDark = themedDark.filter((v) => v.important);
+
+		const buildBlock = (selector: string, arr: VariableKV): string =>
+			arr.length > 0 ? `${selector} { ${reduceVars(arr)} }` : '';
+
+		// Emit unmodified schema defaults at zero specificity via :where() so they act as
+		// fallbacks for @settings-only variables without overriding the theme's own CSS rules.
+		const css = [
+			buildBlock(
+				':where(body.css-settings-manager, body.style-manager-css)',
+				defaultVars
+			),
+			buildBlock(
+				':where(body.theme-light.css-settings-manager, body.theme-light.style-manager-css)',
+				defaultLight
+			),
+			buildBlock(
+				':where(body.theme-dark.css-settings-manager, body.theme-dark.style-manager-css)',
+				defaultDark
+			),
+			buildBlock(
+				'body.css-settings-manager, body.style-manager-css',
+				overrideVars
+			),
+			buildBlock(
+				'body.theme-light.css-settings-manager, body.theme-light.style-manager-css',
+				overrideLight
+			),
+			buildBlock(
+				'body.theme-dark.css-settings-manager, body.theme-dark.style-manager-css',
+				overrideDark
+			),
+		]
+			.filter(Boolean)
+			.join(' ')
 			.trim()
 			.replace(/[\r\n\s]+/g, ' ');
 
@@ -471,7 +504,11 @@ export class StyleGenerator {
 							'current',
 							gradientCandidates
 						);
-						if (resolvedColor && chroma.valid(resolvedColor)) {
+						if (
+							resolvedColor &&
+							chroma.valid(resolvedColor) &&
+							!this.isSentinelPlaceholderColor(resolvedColor)
+						) {
 							vars.push(
 								...this.generateColorVariables(
 									s.id,
@@ -511,7 +548,8 @@ export class StyleGenerator {
 						if (
 							!emittedThemedLight.has(compositeKey) &&
 							resolvedLight &&
-							chroma.valid(resolvedLight)
+							chroma.valid(resolvedLight) &&
+							!this.isSentinelPlaceholderColor(resolvedLight)
 						) {
 							themedLight.push(
 								...this.generateColorVariables(
@@ -548,7 +586,8 @@ export class StyleGenerator {
 						if (
 							!emittedThemedDark.has(compositeKey) &&
 							resolvedDark &&
-							chroma.valid(resolvedDark)
+							chroma.valid(resolvedDark) &&
+							!this.isSentinelPlaceholderColor(resolvedDark)
 						) {
 							themedDark.push(
 								...this.generateColorVariables(
@@ -691,6 +730,15 @@ export class StyleGenerator {
 		});
 
 		return [vars, themedLight, themedDark];
+	}
+
+	/**
+	 * Many Obsidian themes use #00000000 / #0000 in @settings as an unset placeholder
+	 * expecting Style Settings not to emit a variable when unmodified. Emitting it
+	 * in Pass 2 breaks CSS `var(--x, fallback)` chains even at zero specificity.
+	 */
+	private isSentinelPlaceholderColor(color: string): boolean {
+		return /^#0{4}(?:0{4})?$/i.test(color.trim());
 	}
 
 	private generateColorVariables(
