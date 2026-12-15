@@ -698,7 +698,7 @@ export class PresetService {
 					id: section.id,
 					name: section.name || section.id,
 					count: section.count,
-					isActive: false,
+					isActive: section.isActive,
 				});
 			}
 		}
