@@ -525,7 +525,9 @@ All settings definitions (regardless of type) must include the following core pa
 
 ### Bypassing Variable Generation
 
-If you want to allow the plugin to show the setting but **not** override the theme's native default variable, you can bypass variable generation by setting the default value to \`'#'\`.
+Style Manager only generates a CSS variable after the user changes its setting. A \`default\` is what the settings panel shows; it is not added to your CSS. Set the starting value in your own CSS (for example \`body { --my-setting: 4px; }\`) or use a fallback (\`var(--my-setting, 4px)\`).
+
+If a setting has no meaningful default, use \`'#'\` to mark it as having none.
 
 > [!WARNING]
 > Because settings are parsed as YAML, a bare \`#\` character will be treated as a comment. You **must** wrap the \`#\` in quotes to bypass generation properly without throwing a warning.

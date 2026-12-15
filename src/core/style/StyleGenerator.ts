@@ -42,6 +42,13 @@ import {
 import { SettingType } from '../../ui/components/base/types';
 
 /**
+ * Themes use fully transparent black as an "unset" marker in `@settings`, so it does
+ * not count as a default.
+ */
+const isRealDefaultColor = (color: string): boolean =>
+	chroma.valid(color) && !/^#(0{4}|0{8})$/.test(color.trim());
+
+/**
  * Core Engine for generating CSS variables and managing DOM classes.
  * Extracted from SettingsService to provide a clean separation between
  * state management and visual application.
@@ -90,14 +97,7 @@ export class StyleGenerator {
 	 * Injects generated CSS variables into the style tag.
 	 */
 	public setCSSVariables(): void {
-		const [
-			vars,
-			themedLight,
-			themedDark,
-			defaultVars,
-			defaultLight,
-			defaultDark,
-		] = this.generateVariableArrays(
+		const [vars, themedLight, themedDark] = this.generateVariableArrays(
 			this.getSettings(),
 			this.config,
 			this.gradients,
@@ -117,18 +117,7 @@ export class StyleGenerator {
 				''
 			);
 
-		// Schema defaults use :where() (zero specificity) so any rule in the theme
-		// or a snippet overrides them. User overrides keep normal specificity.
 		const css = `
-			:where(body.css-settings-manager, body.style-manager-css) {
-				${reduceVars(defaultVars)}
-			}
-			:where(body.theme-light.css-settings-manager, body.theme-light.style-manager-css) {
-				${reduceVars(defaultLight)}
-			}
-			:where(body.theme-dark.css-settings-manager, body.theme-dark.style-manager-css) {
-				${reduceVars(defaultDark)}
-			}
 			body.css-settings-manager, body.style-manager-css {
 				${reduceVars(vars)}
 			}
@@ -246,14 +235,7 @@ export class StyleGenerator {
 		config: MappedSettings,
 		gradients: Record<string, ColorGradient[]>,
 		bridge: ObsidianBridge
-	): [
-		VariableKV,
-		VariableKV,
-		VariableKV,
-		VariableKV,
-		VariableKV,
-		VariableKV,
-	] {
+	): [VariableKV, VariableKV, VariableKV] {
 		const resolveColor = (
 			val: string,
 			mode: 'light' | 'dark' | 'current',
@@ -447,166 +429,48 @@ export class StyleGenerator {
 			}
 		}
 
-		// Pass 2: For every setting in the schema that has no user override, emit its
-		// schema default as a CSS variable so variables are never missing just because
-		// the user hasn't touched them. Defaults are kept in separate buckets and rendered
-		// with zero specificity (see setCSSVariables) so the theme's own rules always win
-		// over them, e.g. palette variants like `.theme-light.uw-coral { --foam-rgb: … }`.
-		const defaultVars: VariableKV = [];
-		const defaultLight: VariableKV = [];
-		const defaultDark: VariableKV = [];
+		// Pass 2: Defaults are never emitted, matching Style Settings. Themes set their own
+		// values and treat a missing variable as "unset", so a pushed default would replace
+		// them. Default colors only serve as the other end of a gradient the user changed.
+		const addDefaultCandidate = (
+			s: VariableColor | VariableThemedColor,
+			color: string,
+			mode: 'light' | 'dark' | 'current',
+			candidates: Record<string, { value: string; important: boolean }>
+		): void => {
+			const { value } = resolveColor(color || '', mode, candidates);
+			if (!isRealDefaultColor(value)) return;
+			this.generateColorVariables(s.id, 'rgb', value, s.opacity).forEach(
+				(kv) => {
+					candidates[kv.key] = { value: kv.value, important: false };
+				}
+			);
+		};
 		for (const sectionId in config) {
-			const section = config[sectionId];
-			for (const settingId in section) {
+			for (const settingId in config[sectionId]) {
 				const compositeKey = `${sectionId}@@${settingId}`;
-				const setting: CSSSetting = section[settingId];
+				const setting: CSSSetting = config[sectionId][settingId];
 
-				switch (setting.type) {
-					case SettingType.VARIABLE_NUMBER:
-					case SettingType.VARIABLE_NUMBER_SLIDER: {
-						if (emittedIds.has(compositeKey)) break;
-						const s = setting as VariableNumber | VariableNumberSlider;
-						if (
-							s.default !== undefined &&
-							s.default !== null &&
-							(s.default as unknown) !== '#'
-						) {
-							defaultVars.push({
-								key: s.id,
-								value: `${s.default}${s.format || ''}`,
-								important: false,
-							});
-						}
-						break;
-					}
-					case SettingType.VARIABLE_TEXT:
-					case SettingType.VARIABLE_SELECT: {
-						if (emittedIds.has(compositeKey)) break;
-						const s = setting as VariableText | VariableSelect;
-						if (s.default != null && s.default !== '#') {
-							let text = s.default.toString();
-							if (s.quotes) text = text !== `""` ? `'${text}'` : ``;
-							if (text !== '') {
-								defaultVars.push({ key: s.id, value: text, important: false });
-							}
-						}
-						break;
-					}
-					case SettingType.VARIABLE_COLOR: {
-						if (emittedIds.has(compositeKey)) break;
-						const s = setting as VariableColor;
-						const { value: resolvedColor } = resolveColor(
-							s.default || '',
-							'current',
-							gradientCandidates
-						);
-						if (resolvedColor && chroma.valid(resolvedColor)) {
-							defaultVars.push(
-								...this.generateColorVariables(
-									s.id,
-									s.format,
-									resolvedColor,
-									s.opacity,
-									s['alt-format'],
-									false
-								)
-							);
-							this.generateColorVariables(
-								s.id,
-								'rgb',
-								resolvedColor,
-								s.opacity,
-								[],
-								false
-							).forEach(
-								(kv: { key: string; value: string; important?: boolean }) => {
-									gradientCandidates[kv.key] = {
-										value: kv.value,
-										important: kv.important,
-									};
-								}
-							);
-						}
-						break;
-					}
-					case SettingType.VARIABLE_THEMED_COLOR: {
-						const s = setting as VariableThemedColor;
-						// Emit light default if no light override was saved
-						const { value: resolvedLight } = resolveColor(
-							s['default-light'] || '',
+				if (setting.type === SettingType.VARIABLE_COLOR) {
+					const s = setting as VariableColor;
+					if (!emittedIds.has(compositeKey))
+						addDefaultCandidate(s, s.default, 'current', gradientCandidates);
+				} else if (setting.type === SettingType.VARIABLE_THEMED_COLOR) {
+					const s = setting as VariableThemedColor;
+					if (!emittedThemedLight.has(compositeKey))
+						addDefaultCandidate(
+							s,
+							s['default-light'],
 							'light',
 							gradientCandidatesLight
 						);
-						if (
-							!emittedThemedLight.has(compositeKey) &&
-							resolvedLight &&
-							chroma.valid(resolvedLight)
-						) {
-							defaultLight.push(
-								...this.generateColorVariables(
-									s.id,
-									s.format,
-									resolvedLight,
-									s.opacity,
-									s['alt-format'],
-									false
-								)
-							);
-							this.generateColorVariables(
-								s.id,
-								'rgb',
-								resolvedLight,
-								s.opacity,
-								[],
-								false
-							).forEach(
-								(kv: { key: string; value: string; important?: boolean }) => {
-									gradientCandidatesLight[kv.key] = {
-										value: kv.value,
-										important: kv.important,
-									};
-								}
-							);
-						}
-						// Emit dark default if no dark override was saved
-						const { value: resolvedDark } = resolveColor(
-							s['default-dark'] || '',
+					if (!emittedThemedDark.has(compositeKey))
+						addDefaultCandidate(
+							s,
+							s['default-dark'],
 							'dark',
 							gradientCandidatesDark
 						);
-						if (
-							!emittedThemedDark.has(compositeKey) &&
-							resolvedDark &&
-							chroma.valid(resolvedDark)
-						) {
-							defaultDark.push(
-								...this.generateColorVariables(
-									s.id,
-									s.format,
-									resolvedDark,
-									s.opacity,
-									s['alt-format'],
-									false
-								)
-							);
-							this.generateColorVariables(
-								s.id,
-								'rgb',
-								resolvedDark,
-								s.opacity,
-								[],
-								false
-							).forEach(
-								(kv: { key: string; value: string; important?: boolean }) => {
-									gradientCandidatesDark[kv.key] = {
-										value: kv.value,
-										important: kv.important,
-									};
-								}
-							);
-						}
-						break;
-					}
 				}
 			}
 		}
@@ -636,7 +500,12 @@ export class StyleGenerator {
 							typeof toRes === 'string' ? false : toRes.important;
 						const important = fromCand.important || toImportant;
 
-						if (toColor && chroma.valid(fromColor) && chroma.valid(toColor)) {
+						if (
+							important &&
+							toColor &&
+							chroma.valid(fromColor) &&
+							chroma.valid(toColor)
+						) {
 							this.pushColors(
 								themedLight,
 								id,
@@ -669,7 +538,12 @@ export class StyleGenerator {
 							typeof toRes === 'string' ? false : toRes.important;
 						const important = fromCand.important || toImportant;
 
-						if (toColor && chroma.valid(fromColor) && chroma.valid(toColor)) {
+						if (
+							important &&
+							toColor &&
+							chroma.valid(fromColor) &&
+							chroma.valid(toColor)
+						) {
 							this.pushColors(
 								themedDark,
 								id,
@@ -702,7 +576,12 @@ export class StyleGenerator {
 							typeof toRes === 'string' ? false : toRes.important;
 						const important = fromCand.important || toImportant;
 
-						if (toColor && chroma.valid(fromColor) && chroma.valid(toColor)) {
+						if (
+							important &&
+							toColor &&
+							chroma.valid(fromColor) &&
+							chroma.valid(toColor)
+						) {
 							this.pushColors(
 								vars,
 								id,
@@ -719,7 +598,7 @@ export class StyleGenerator {
 			});
 		});
 
-		return [vars, themedLight, themedDark, defaultVars, defaultLight, defaultDark];
+		return [vars, themedLight, themedDark];
 	}
 
 	private generateColorVariables(
