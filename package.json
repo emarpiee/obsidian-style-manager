@@ -64,5 +64,14 @@
 		"lorem-ipsum": "^3.0.0",
 		"rrule": "^2.8.1",
 		"yaml": "^2.4.5"
+	},
+	"overrides": {
+		"moment": "^2.31.0",
+		"eslint-plugin-json-schema-validator": {
+			"minimatch": "^11.0.13"
+		},
+		"eslint-plugin-n": {
+			"minimatch": "^11.0.13"
+		}
 	}
 }
