@@ -12,7 +12,6 @@
 		"prettier": "prettier --write \"./src/**/*.{ts,tsx}\"",
 		"clean": "npm run prettier && npm run lint:fix",
 		"health": "npm run lint && npm run typecheck",
-		"changelog": "node generate-changelog.mjs",
 		"bump": "node version-bump.mjs",
 		"release": "node release.mjs",
 		"release:patch": "node release.mjs --preflight && npm run build && npm run health && npm version patch && npm run bump && npm run release",

@@ -7,8 +7,8 @@ import { readFileSync } from 'fs';
  *   node release.mjs --preflight   Run before `npm version`: refuses to start a
  *                                  release unless on main, with a clean tree,
  *                                  and not behind origin/main.
- *   node release.mjs               Commit the version bump, tag, push, then
- *                                  regenerate and push CHANGELOG.md.
+ *   node release.mjs               Commit the version bump, tag and push. Refuses
+ *                                  if CHANGELOG.md has no entry for the version.
  *
  * Only the files a release is expected to touch are ever staged, and only the
  * new tag is pushed (never every local tag).
@@ -84,6 +84,10 @@ function release() {
 		fail(`tag ${version} already exists.`);
 	}
 
+	if (!readFileSync(CHANGELOG, 'utf8').includes(`\n## ${version} `)) {
+		fail(`${CHANGELOG} has no entry for ${version}. Write it first.`);
+	}
+
 	const unexpected = dirtyPaths().filter((p) => !VERSION_FILES.includes(p));
 	if (unexpected.length) {
 		fail(`unexpected changes would end up in the release commit:\n  ${unexpected.join('\n  ')}`);
@@ -97,15 +101,6 @@ function release() {
 		run('git', 'tag', version);
 		run('git', 'push', 'origin', RELEASE_BRANCH);
 		run('git', 'push', 'origin', `refs/tags/${version}`);
-
-		console.log('Generating changelog...');
-		run('npm', 'run', 'changelog');
-
-		if (dirtyPaths().includes(CHANGELOG)) {
-			run('git', 'add', '--', CHANGELOG);
-			run('git', 'commit', '-m', 'Added CHANGELOG.md');
-			run('git', 'push', 'origin', RELEASE_BRANCH);
-		}
 
 		console.log('Release completed successfully!');
 	} catch (error) {
