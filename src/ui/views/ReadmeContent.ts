@@ -313,6 +313,11 @@ The persistent toolbar header provides system actions across all tabs:
 - **Isolate Mode Badge:** A interactive clickable-icon showing if you are in **Shared mode** or **Isolate mode**.
 - **Refresh Button:** Forces the plugin to reload configurations from the \`data.json.
 
+> [!NOTE]
+> **Known limitation on Linux:** in "Adapt to system mode", Obsidian may not notice a light/dark switch made while it is open. This has been seen on KDE Plasma and also happens without Style Manager. Restart Obsidian to pick up the change, or choose light or dark mode directly.
+>
+> **Other systems:** "Adapt to system mode" works on Android 12. It has not been tested on Windows, macOS or iOS yet; the code uses the same system check as Obsidian there, and the automated tests pass. If it does not work for you, please [open an issue](https://github.com/emarpiee/obsidian-style-manager/issues).
+
 #### More Actions Menu (Vertical Ellipsis)
 
 - **Preset Management:** Quickly \`Create preset…\` or \`Import preset…\`. Completing these actions automatically switches the view to the **Presets** tab.

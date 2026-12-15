@@ -9,6 +9,7 @@ import {
 	RefreshLevel,
 	StyleManagerSettings,
 } from '../types';
+import { toNativeAppearance } from './ThemeService';
 
 export class IsolateModeService {
 	private _isIsolateMode: boolean = false;
@@ -131,9 +132,8 @@ export class IsolateModeService {
 			}
 
 			if (!snapshot[StorageKeys.APPEARANCE]) {
-				const currentAppearance = this.delegate.bridge.getNativeConfig('theme');
 				snapshot[StorageKeys.APPEARANCE] =
-					currentAppearance === 'moonstone' ? 'light' : 'dark';
+					this.delegate.bridge.getActiveAppearance();
 			}
 
 			if (!snapshot[StorageKeys.ACCENT_COLOR]) {
@@ -185,9 +185,10 @@ export class IsolateModeService {
 
 			const localAppearance = this._isolateSettings[StorageKeys.APPEARANCE];
 			if (localAppearance) {
-				const targetTheme =
-					localAppearance === 'dark' ? 'obsidian' : 'moonstone';
-				this.delegate.bridge.setNativeConfig('theme', targetTheme);
+				this.delegate.bridge.setNativeConfig(
+					'theme',
+					toNativeAppearance(localAppearance as string)
+				);
 			}
 
 			const localAccent = this._isolateSettings[StorageKeys.ACCENT_COLOR];

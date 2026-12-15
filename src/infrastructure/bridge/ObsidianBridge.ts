@@ -1,6 +1,7 @@
 import {
 	AbstractInputSuggest,
 	App,
+	Platform,
 	TAbstractFile,
 	TFile,
 	TFolder,
@@ -90,10 +91,26 @@ export class ObsidianBridge {
 	 * Robustly retrieve the current appearance mode (dark/light), bypassing stale cache.
 	 */
 	public getActiveAppearance(): string {
-		const nativeAppearanceRaw = this.getNativeConfig('theme'); // 'obsidian', 'moonstone', or ''
+		const nativeAppearanceRaw = this.getNativeConfig('theme'); // 'obsidian', 'moonstone', 'system' or ''
 		if (nativeAppearanceRaw === 'moonstone') return 'light';
 		if (nativeAppearanceRaw === 'obsidian') return 'dark';
 		return 'system';
+	}
+
+	/**
+	 * Whether the OS prefers dark. On Linux, Obsidian asks Electron instead of the
+	 * media query, so do the same to always agree with it.
+	 */
+	public prefersDark(): boolean {
+		const { electron } = window as unknown as {
+			electron?: {
+				remote?: { nativeTheme?: { shouldUseDarkColors: boolean } };
+			};
+		};
+		const nativeTheme = Platform.isLinux && electron?.remote?.nativeTheme;
+		return nativeTheme
+			? nativeTheme.shouldUseDarkColors
+			: window.matchMedia('(prefers-color-scheme: dark)').matches;
 	}
 
 	/**

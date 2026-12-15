@@ -3,6 +3,10 @@ import { AppearanceMode, ThemeServiceDeps } from '../types';
 
 import { Logger } from '../utils/Logger';
 
+/** Obsidian's own names for the modes. It only follows the OS live on exactly `system`. */
+export const toNativeAppearance = (mode: AppearanceMode): string =>
+	mode === 'light' ? 'moonstone' : mode === 'dark' ? 'obsidian' : 'system';
+
 /**
  * Manages theme and appearance lifecycle, including:
  * - Persistent theme application (writes to appearance.json)
@@ -69,10 +73,7 @@ export class ThemeService {
 			this.isApplyingTheme = true;
 			this.isApplyingPersistentTheme = true;
 			try {
-				const targetTheme =
-					mode === 'light' ? 'moonstone' : mode === 'dark' ? 'obsidian' : '';
-				// We allow empty string (system) to be pushed to native config
-				this.deps.bridge.setNativeConfig('theme', targetTheme);
+				this.deps.bridge.setNativeConfig('theme', toNativeAppearance(mode));
 			} finally {
 				this.isApplyingPersistentTheme = false;
 				this.isApplyingTheme = false;
@@ -93,10 +94,7 @@ export class ThemeService {
 			} else if (nativeTheme === 'obsidian') {
 				targetMode = 'dark';
 			} else {
-				// Native theme is '' (system mode): check matchMedia OS preference
-				targetMode = window.matchMedia('(prefers-color-scheme: dark)').matches
-					? 'dark'
-					: 'light';
+				targetMode = this.deps.bridge.prefersDark() ? 'dark' : 'light';
 			}
 		}
 
@@ -424,7 +422,10 @@ export class ThemeService {
 				) as string;
 				if (appearance && appearance !== 'system')
 					return appearance === 'dark' ? 'obsidian' : 'moonstone';
-				return this.deps.bridge.getNativeConfig('theme') as string;
+				// Older versions of this plugin saved system mode as ''.
+				return (
+					(this.deps.bridge.getNativeConfig('theme') as string) || 'system'
+				);
 			},
 			(appearance: string) => {
 				const val =
