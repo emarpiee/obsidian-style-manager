@@ -206,7 +206,7 @@ Style Manager interface is structured into six functional tabs.
 <img src="https://github.com/emarpiee/obsidian-style-manager/blob/main/screenshots/style_manager-presets_tab.webp" alt="style_manager-presets_tab.webp" width="1000">
 
 *Capture, restore, and schedule snapshots of your entire workspace design.*
-- **Visual State Snapshots:** Save your active Theme, active CSS Snippets, style settings, and Accent Colors into a unified "Preset".
+- **Visual State Snapshots:** Save your active Theme, active CSS Snippets, style settings, Accent Colors, and Fonts (interface, text and monospace) into a unified "Preset". Presets made before 0.6.0 have no fonts and leave your current ones alone.
 - **Intelligent Search:** Filter your preset library using tags:
     - `@theme`, `@snippet`, and `@name` to match preset contents.
     - `@light` and `@dark` to filter by appearance mode.
@@ -221,7 +221,7 @@ Style Manager interface is structured into six functional tabs.
 
 1. After customizing your vault's look in Style Manager, go to the **Presets** tab (or select **Create preset…** from the **More Actions** menu in the top toolbar).
 2. Click **Create preset**.
-3. Select which elements to include in your snapshot (such as *Active theme*, *Appearance*, *Accent color*, *Snippets*, or specific theme/snippet configurations).
+3. Select which elements to include in your snapshot (such as *Active theme*, *Appearance*, *Accent color*, *Fonts*, *Snippets*, or specific theme/snippet configurations).
    *Tip: Use the **Select modified** button to automatically check only the settings you have explicitly changed.*
 
 4. Save the configuration using one of two options:
@@ -308,7 +308,7 @@ Style Manager interface is structured into six functional tabs.
 
 The persistent toolbar header provides system actions across all tabs:
 - **Accent Color Selector:** Opens a color picker to update your theme's primary accent color.
-- **Appearance Toggle:** Swap between light and dark modes.
+- **Appearance Toggle:** Click to cycle through light mode, dark mode and **Adapt to system mode**, which follows your device's light or dark setting.
 - **Theme Selector:** Quick-switch menu to change the active Obsidian theme.
 - **Isolate Mode Badge:** A interactive clickable-icon showing if you are in **Shared mode** or **Isolate mode**.
 - **Refresh Button:** Forces the plugin to reload configurations from the `data.json.
@@ -901,6 +901,9 @@ These keys are the "Master Ledger" for settings that are mirrored in Obsidian's 
 | `__style_manager_theme` | The active theme name | `cssTheme` |
 | `__style_manager_appearance` | Appearance mode (`light`, `dark`, or `system`) | `theme` |
 | `__style_manager_accent_color` | Custom accent color (hex code) | `accentColor` |
+| `__style_manager_font_interface` | Interface font (blank = Obsidian's default) | `interfaceFontFamily` |
+| `__style_manager_font_text` | Text font (blank = Obsidian's default) | `textFontFamily` |
+| `__style_manager_font_monospace` | Monospace font (blank = Obsidian's default) | `monospaceFontFamily` |
 | `__style_manager_snippets` | List of currently enabled CSS snippet IDs | `enabledCssSnippets` |
 
 ### 2. Plugin Configuration Keys
