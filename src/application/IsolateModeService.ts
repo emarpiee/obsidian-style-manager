@@ -1,9 +1,15 @@
-import { StorageKeys } from '../constants';
+import {
+	FONT_KEYS,
+	FontNativeKeys,
+	StorageKeys,
+	isFontKey,
+} from '../constants';
 import {
 	IsolateModeDelegate,
 	RefreshLevel,
 	StyleManagerSettings,
 } from '../types';
+import { toNativeAppearance } from './ThemeService';
 
 export class IsolateModeService {
 	private _isIsolateMode: boolean = false;
@@ -65,6 +71,11 @@ export class IsolateModeService {
 		if (currentAccent)
 			this.delegate.applyAccentColor(currentAccent as string, !enabled);
 
+		this.delegate.plugin.settingsService.applyFonts(
+			this.delegate.plugin.settingsService.settings,
+			!enabled
+		);
+
 		const currentSnippets =
 			(this.delegate.plugin.settingsService.settings[
 				StorageKeys.SNIPPETS
@@ -107,7 +118,8 @@ export class IsolateModeService {
 					key === StorageKeys.THEME ||
 					key === StorageKeys.APPEARANCE ||
 					key === StorageKeys.SNIPPETS ||
-					key === StorageKeys.ACCENT_COLOR
+					key === StorageKeys.ACCENT_COLOR ||
+					isFontKey(key)
 				) {
 					snapshot[key] = sharedSettings[key];
 				}
@@ -120,14 +132,20 @@ export class IsolateModeService {
 			}
 
 			if (!snapshot[StorageKeys.APPEARANCE]) {
-				const currentAppearance = this.delegate.bridge.getNativeConfig('theme');
 				snapshot[StorageKeys.APPEARANCE] =
-					currentAppearance === 'moonstone' ? 'light' : 'dark';
+					this.delegate.bridge.getActiveAppearance();
 			}
 
 			if (!snapshot[StorageKeys.ACCENT_COLOR]) {
 				snapshot[StorageKeys.ACCENT_COLOR] =
 					this.delegate.bridge.getNativeConfig('accentColor') || '';
+			}
+
+			for (const key of FONT_KEYS) {
+				if (snapshot[key] === undefined) {
+					snapshot[key] =
+						this.delegate.bridge.getNativeConfig(FontNativeKeys[key]) || '';
+				}
 			}
 
 			if (!snapshot[StorageKeys.SNIPPETS]) {
@@ -167,14 +185,22 @@ export class IsolateModeService {
 
 			const localAppearance = this._isolateSettings[StorageKeys.APPEARANCE];
 			if (localAppearance) {
-				const targetTheme =
-					localAppearance === 'dark' ? 'obsidian' : 'moonstone';
-				this.delegate.bridge.setNativeConfig('theme', targetTheme);
+				this.delegate.bridge.setNativeConfig(
+					'theme',
+					toNativeAppearance(localAppearance as string)
+				);
 			}
 
 			const localAccent = this._isolateSettings[StorageKeys.ACCENT_COLOR];
 			if (localAccent) {
 				this.delegate.bridge.setNativeConfig('accentColor', localAccent);
+			}
+
+			for (const key of FONT_KEYS) {
+				const localFont = this._isolateSettings[key];
+				if (typeof localFont === 'string') {
+					this.delegate.bridge.setNativeConfig(FontNativeKeys[key], localFont);
+				}
 			}
 
 			const localSnippets = this._isolateSettings[StorageKeys.SNIPPETS];

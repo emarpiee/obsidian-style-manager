@@ -3,7 +3,29 @@ export const StorageKeys = {
 	APPEARANCE: '__style_manager_appearance',
 	SNIPPETS: '__style_manager_snippets',
 	ACCENT_COLOR: '__style_manager_accent_color',
+	FONT_INTERFACE: '__style_manager_font_interface',
+	FONT_TEXT: '__style_manager_font_text',
+	FONT_MONOSPACE: '__style_manager_font_monospace',
 } as const;
+
+/** Maps Style Manager font keys to Obsidian's native appearance config keys. */
+export const FontNativeKeys: Record<string, string> = {
+	[StorageKeys.FONT_INTERFACE]: 'interfaceFontFamily',
+	[StorageKeys.FONT_TEXT]: 'textFontFamily',
+	[StorageKeys.FONT_MONOSPACE]: 'monospaceFontFamily',
+};
+
+/** All font storage keys, in display order. */
+export const FONT_KEYS: string[] = [
+	StorageKeys.FONT_INTERFACE,
+	StorageKeys.FONT_TEXT,
+	StorageKeys.FONT_MONOSPACE,
+];
+
+export const isFontKey = (key: string): boolean => FONT_KEYS.includes(key);
+
+/** Preset/reset category id that groups the font keys. */
+export const FONTS_SECTION_ID = '__fonts';
 export const NotificationKeys = {
 	SHOW_SHARED_NOTIFICATIONS: '__style_manager_show_shared_notifications',
 	SHOW_PRESET_NOTIFICATIONS: '__style_manager_show_preset_notifications',

@@ -553,6 +553,13 @@ export default class StyleManagerPlugin extends Plugin {
 				);
 			})
 		);
+		this.registerEvent(
+			this.app.workspace.on('system-appearance-changed', (): void => {
+				void this.settingsService.refreshService.trigger(
+					RefreshLevel.UI_ONLY
+				);
+			})
+		);
 
 		void this.settingsService.refreshService.trigger(RefreshLevel.PARSE_CSS);
 		void this.parseAllSnippetMetadata();
@@ -709,6 +716,8 @@ export default class StyleManagerPlugin extends Plugin {
 		if (accent) {
 			this.settingsService.applyAccentColor(accent as string, persist);
 		}
+
+		this.settingsService.applyFonts(settings, persist);
 
 		await this.settingsService.syncSnippetState({
 			skipAdopt: options?.skipAdopt,

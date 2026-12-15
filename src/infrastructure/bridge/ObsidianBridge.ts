@@ -1,6 +1,7 @@
 import {
 	AbstractInputSuggest,
 	App,
+	Platform,
 	TAbstractFile,
 	TFile,
 	TFolder,
@@ -90,10 +91,26 @@ export class ObsidianBridge {
 	 * Robustly retrieve the current appearance mode (dark/light), bypassing stale cache.
 	 */
 	public getActiveAppearance(): string {
-		const nativeAppearanceRaw = this.getNativeConfig('theme'); // 'obsidian', 'moonstone', or ''
+		const nativeAppearanceRaw = this.getNativeConfig('theme'); // 'obsidian', 'moonstone', 'system' or ''
 		if (nativeAppearanceRaw === 'moonstone') return 'light';
 		if (nativeAppearanceRaw === 'obsidian') return 'dark';
 		return 'system';
+	}
+
+	/**
+	 * Whether the OS prefers dark. On Linux, Obsidian asks Electron instead of the
+	 * media query, so do the same to always agree with it.
+	 */
+	public prefersDark(): boolean {
+		const { electron } = window as unknown as {
+			electron?: {
+				remote?: { nativeTheme?: { shouldUseDarkColors: boolean } };
+			};
+		};
+		const nativeTheme = Platform.isLinux && electron?.remote?.nativeTheme;
+		return nativeTheme
+			? nativeTheme.shouldUseDarkColors
+			: window.matchMedia('(prefers-color-scheme: dark)').matches;
 	}
 
 	/**
@@ -409,6 +426,40 @@ export class ObsidianBridge {
 	}
 
 	/**
+	 * Re-renders Obsidian's interface/text/monospace fonts from the (patched) vault
+	 * config. Obsidian's own `app.updateFontFamily()` reads the config keys and sets
+	 * the `--font-*-override` variables on the body. If that internal method is
+	 * missing, the variables are set directly from `fonts` as a fallback.
+	 */
+	public refreshNativeFonts(fonts: Record<string, string>): void {
+		const app = this.app as unknown as { updateFontFamily?: () => void };
+		if (typeof app.updateFontFamily === 'function') {
+			app.updateFontFamily();
+			return;
+		}
+		const cssVars: Record<string, string> = {
+			interfaceFontFamily: '--font-interface-override',
+			textFontFamily: '--font-text-override',
+			monospaceFontFamily: '--font-monospace-override',
+		};
+		for (const [nativeKey, cssVar] of Object.entries(cssVars)) {
+			const value = fonts[nativeKey];
+			if (value === undefined) continue;
+			if (!value) {
+				document.body.style.removeProperty(cssVar);
+				continue;
+			}
+			const quoted = value
+				.split(',')
+				.map((f) => f.trim())
+				.filter(Boolean)
+				.map((f) => (/^["']/.test(f) ? f : `"${f}"`))
+				.join(', ');
+			document.body.style.setProperty(cssVar, quoted);
+		}
+	}
+
+	/**
 	 * Calls the native Obsidian setTheme method.
 	 */
 	public setNativeTheme(themeName: string): void {
@@ -427,6 +478,8 @@ export class ObsidianBridge {
 	 * @param onAppearanceIntercept Callback triggered when a native appearance change is intercepted.
 	 * @param isApplyingPersistentTheme Getter for ignore flag during programmatic PERSISTENCE updates.
 	 * @param isApplyingVisualTheme Getter for ignore flag during programmatic VISUAL-ONLY updates.
+	 * @param fontHooks Optional getter/interceptor for the native font config keys
+	 *   (interfaceFontFamily, textFontFamily, monospaceFontFamily).
 	 */
 	public installPatches(
 		getTheme: () => string,
@@ -436,7 +489,12 @@ export class ObsidianBridge {
 		getAccentColor: () => string,
 		onAccentColorIntercept: (color: string) => void,
 		isApplyingPersistentTheme: () => boolean,
-		isApplyingVisualTheme: () => boolean
+		isApplyingVisualTheme: () => boolean,
+		fontHooks?: {
+			nativeKeys: string[];
+			get: (nativeKey: string) => string | undefined;
+			onIntercept: (nativeKey: string, value: string) => void;
+		}
 	): void {
 		const vault = this.app.vault;
 		const customCss = this.app.customCss;
@@ -458,6 +516,10 @@ export class ObsidianBridge {
 				if (key === 'cssTheme') return '';
 				if (key === 'theme') return getAppearance();
 				if (key === 'accentColor') return getAccentColor();
+				if (fontHooks?.nativeKeys.includes(key)) {
+					const font = fontHooks.get(key);
+					if (font !== undefined) return font;
+				}
 			}
 			return capturedConfigGet.call(this, key);
 		};
@@ -486,6 +548,15 @@ export class ObsidianBridge {
 						value
 					);
 					onAccentColorIntercept(value as string);
+					return;
+				}
+				if (fontHooks?.nativeKeys.includes(key)) {
+					Logger.log(
+						'Style Manager | Bridge: Intercepted native font change:',
+						key,
+						value
+					);
+					fontHooks.onIntercept(key, typeof value === 'string' ? value : '');
 					return;
 				}
 			}

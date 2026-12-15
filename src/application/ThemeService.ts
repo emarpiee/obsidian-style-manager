@@ -1,7 +1,11 @@
-import { StorageKeys } from '../constants';
+import { FONT_KEYS, FontNativeKeys, StorageKeys } from '../constants';
 import { AppearanceMode, ThemeServiceDeps } from '../types';
 
 import { Logger } from '../utils/Logger';
+
+/** Obsidian's own names for the modes. It only follows the OS live on exactly `system`. */
+export const toNativeAppearance = (mode: AppearanceMode): string =>
+	mode === 'light' ? 'moonstone' : mode === 'dark' ? 'obsidian' : 'system';
 
 /**
  * Manages theme and appearance lifecycle, including:
@@ -15,6 +19,9 @@ export class ThemeService {
 	public isApplyingTheme: boolean = false;
 	public isApplyingPersistentTheme: boolean = false;
 	public isApplyingVisualTheme: boolean = false;
+
+	private mediaQueryList: MediaQueryList | null = null;
+	private mediaQueryListener: ((e: MediaQueryListEvent) => void) | null = null;
 
 	constructor(private deps: ThemeServiceDeps) {}
 
@@ -66,10 +73,7 @@ export class ThemeService {
 			this.isApplyingTheme = true;
 			this.isApplyingPersistentTheme = true;
 			try {
-				const targetTheme =
-					mode === 'light' ? 'moonstone' : mode === 'dark' ? 'obsidian' : '';
-				// We allow empty string (system) to be pushed to native config
-				this.deps.bridge.setNativeConfig('theme', targetTheme);
+				this.deps.bridge.setNativeConfig('theme', toNativeAppearance(mode));
 			} finally {
 				this.isApplyingPersistentTheme = false;
 				this.isApplyingTheme = false;
@@ -90,10 +94,7 @@ export class ThemeService {
 			} else if (nativeTheme === 'obsidian') {
 				targetMode = 'dark';
 			} else {
-				// Native theme is '' (system mode): check matchMedia OS preference
-				targetMode = window.matchMedia('(prefers-color-scheme: dark)').matches
-					? 'dark'
-					: 'light';
+				targetMode = this.deps.bridge.prefersDark() ? 'dark' : 'light';
 			}
 		}
 
@@ -153,6 +154,44 @@ export class ThemeService {
 			'--interactive-accent-rgb',
 			`${rgb.r}, ${rgb.g}, ${rgb.b}`
 		);
+	}
+
+	/**
+	 * Applies interface/text/monospace fonts. `fonts` maps Style Manager font keys
+	 * (StorageKeys.FONT_*) to a font family string; '' means Obsidian's default and
+	 * undefined leaves that font untouched. When persisting (Shared Mode), values are
+	 * written to Obsidian's native config only if they differ, to avoid sync churn.
+	 * Visuals are refreshed through Obsidian itself, which reads the patched config.
+	 */
+	applyFonts(fonts: Record<string, unknown>, persist: boolean = false): void {
+		const isIsolate = this.deps.isIsolateMode();
+		const nativeValues: Record<string, string> = {};
+
+		for (const key of FONT_KEYS) {
+			const value = fonts[key];
+			if (typeof value !== 'string') continue;
+			nativeValues[FontNativeKeys[key]] = value;
+		}
+		if (Object.keys(nativeValues).length === 0) return;
+
+		if (persist && !isIsolate) {
+			this.isApplyingTheme = true;
+			this.isApplyingPersistentTheme = true;
+			try {
+				for (const [nativeKey, value] of Object.entries(nativeValues)) {
+					const current =
+						(this.deps.bridge.getNativeConfig(nativeKey) as string) || '';
+					if (current !== value) {
+						this.deps.bridge.setNativeConfig(nativeKey, value);
+					}
+				}
+			} finally {
+				this.isApplyingPersistentTheme = false;
+				this.isApplyingTheme = false;
+			}
+		}
+
+		this.deps.bridge.refreshNativeFonts(nativeValues);
 	}
 
 	private hexToHsl(hex: string): { h: number; s: number; l: number } {
@@ -275,11 +314,104 @@ export class ThemeService {
 			modified = true;
 		}
 
+		for (const key of FONT_KEYS) {
+			const nativeFont =
+				(this.deps.bridge.getNativeConfig(FontNativeKeys[key]) as string) || '';
+			const ourFont = getSettingValue(key) as string | undefined;
+			// Adopt when we have nothing yet, or when native holds a real value that
+			// differs. A blank native value never overwrites a stored font (it may just
+			// be an unsynced appearance.json on this device).
+			if (ourFont === undefined || (nativeFont && nativeFont !== ourFont)) {
+				Logger.log(
+					`Style Manager | Adopting native font ${FontNativeKeys[key]}: "${nativeFont}" (was "${ourFont ?? ''}")`
+				);
+				setSettingValue(key, nativeFont);
+				modified = true;
+			}
+		}
+
 		return modified;
+	}
+
+	/**
+	 * Registers a listener for system color scheme changes (prefers-color-scheme: dark).
+	 * Automatically re-applies the appearance when set to system mode.
+	 */
+	public setupSystemAppearanceListener(): void {
+		if (typeof window === 'undefined' || !window.matchMedia) return;
+		this.cleanupSystemAppearanceListener();
+
+		try {
+			this.mediaQueryList = window.matchMedia('(prefers-color-scheme: dark)');
+			this.mediaQueryListener = (e: MediaQueryListEvent): void => {
+				const currentAppearance = this.deps.getSetting(
+					StorageKeys.APPEARANCE
+				) as string;
+				const isFollowSync =
+					!currentAppearance || currentAppearance === 'system';
+				if (isFollowSync) {
+					Logger.log(
+						`Style Manager | System appearance changed to ${
+							e.matches ? 'dark' : 'light'
+						}. Updating theme.`
+					);
+					this.applyAppearance('system');
+					this.deps.triggerEvent('system-appearance-changed');
+				}
+			};
+
+			if (this.mediaQueryList.addEventListener) {
+				this.mediaQueryList.addEventListener(
+					'change',
+					this.mediaQueryListener
+				);
+			} else if ('addListener' in this.mediaQueryList) {
+				(
+					this.mediaQueryList as unknown as {
+						addListener: (cb: (e: MediaQueryListEvent) => void) => void;
+					}
+				).addListener(this.mediaQueryListener);
+			}
+		} catch (e) {
+			Logger.error(
+				'Style Manager | Error setting up system appearance listener:',
+				e
+			);
+		}
+	}
+
+	/**
+	 * Removes the system color scheme change listener.
+	 */
+	public cleanupSystemAppearanceListener(): void {
+		if (this.mediaQueryList && this.mediaQueryListener) {
+			try {
+				if (this.mediaQueryList.removeEventListener) {
+					this.mediaQueryList.removeEventListener(
+						'change',
+						this.mediaQueryListener
+					);
+				} else if ('removeListener' in this.mediaQueryList) {
+					(
+						this.mediaQueryList as unknown as {
+							removeListener: (cb: (e: MediaQueryListEvent) => void) => void;
+						}
+					).removeListener(this.mediaQueryListener);
+				}
+			} catch (e) {
+				Logger.error(
+					'Style Manager | Error cleaning up system appearance listener:',
+					e
+				);
+			}
+		}
+		this.mediaQueryList = null;
+		this.mediaQueryListener = null;
 	}
 
 	/** Installs monkey-patches on vault.getConfig/setConfig and customCss.setTheme. */
 	installPatches(): void {
+		this.setupSystemAppearanceListener();
 		this.deps.bridge.installPatches(
 			() => (this.deps.getSetting(StorageKeys.THEME) as string) || '',
 			(theme: string) =>
@@ -290,7 +422,10 @@ export class ThemeService {
 				) as string;
 				if (appearance && appearance !== 'system')
 					return appearance === 'dark' ? 'obsidian' : 'moonstone';
-				return this.deps.bridge.getNativeConfig('theme') as string;
+				// Older versions of this plugin saved system mode as ''.
+				return (
+					(this.deps.bridge.getNativeConfig('theme') as string) || 'system'
+				);
 			},
 			(appearance: string) => {
 				const val =
@@ -310,17 +445,31 @@ export class ThemeService {
 				this.applyAccentColor(color);
 			},
 			() => this.isApplyingPersistentTheme,
-			() => this.isApplyingVisualTheme
+			() => this.isApplyingVisualTheme,
+			{
+				nativeKeys: Object.values(FontNativeKeys),
+				get: (nativeKey: string): string | undefined => {
+					const key = FONT_KEYS.find((k) => FontNativeKeys[k] === nativeKey);
+					const value = key ? this.deps.getSetting(key) : undefined;
+					return typeof value === 'string' ? value : undefined;
+				},
+				onIntercept: (nativeKey: string, value: string): void => {
+					const key = FONT_KEYS.find((k) => FontNativeKeys[k] === nativeKey);
+					if (key) this.deps.setSetting(key, value, { silentUI: true });
+				},
+			}
 		);
 	}
 
 	/** Removes all monkey-patches. */
 	uninstallPatches(): void {
+		this.cleanupSystemAppearanceListener();
 		this.deps.bridge.uninstallPatches();
 	}
 
 	/** Full cleanup: uninstall patches, remove session overrides. */
 	cleanup(): void {
+		this.cleanupSystemAppearanceListener();
 		this.uninstallPatches();
 		document.getElementById('style-manager-session-theme')?.remove();
 

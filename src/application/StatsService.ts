@@ -1,4 +1,8 @@
-import { StorageKeys } from '../constants';
+import {
+	FONTS_SECTION_ID,
+	StorageKeys,
+	isFontKey,
+} from '../constants';
 import { StatsServiceOptions } from '../types';
 
 /**
@@ -72,6 +76,12 @@ export class StatsService {
 				isActive: true,
 				keys: [StorageKeys.SNIPPETS],
 			},
+			[FONTS_SECTION_ID]: {
+				id: FONTS_SECTION_ID,
+				count: 1,
+				isActive: true,
+				keys: [],
+			},
 		};
 
 		Object.keys(settings).forEach((key) => {
@@ -100,6 +110,8 @@ export class StatsService {
 				if (!sections[sectionId].keys.includes(key)) {
 					sections[sectionId].keys.push(key);
 				}
+			} else if (isFontKey(key)) {
+				sections[FONTS_SECTION_ID].keys.push(key);
 			}
 		});
 
@@ -126,7 +138,9 @@ export class StatsService {
 								? 'Accent color'
 								: s.id === '__snippets'
 									? 'Snippets'
-									: this.options
+									: s.id === FONTS_SECTION_ID
+										? 'Fonts'
+										: this.options
 											.getSettingsList?.()
 											.find((active) => active.id === s.id)?.name ||
 										this.options.styleSheetManager?.getSectionName(s.id) ||
@@ -136,7 +150,8 @@ export class StatsService {
 					s.id === '__theme' ||
 					s.id === '__appearance' ||
 					s.id === '__accentColor' ||
-					s.id === '__snippets'
+					s.id === '__snippets' ||
+					s.id === FONTS_SECTION_ID
 						? s.keys.length > 0
 							? 1
 							: 0

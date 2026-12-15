@@ -29,6 +29,7 @@ export class SafeColorPicker extends ColorPicker {
 			options?: boolean | AddEventListenerOptions;
 		}> = [];
 
+		// eslint-disable-next-line @typescript-eslint/unbound-method -- kept unbound on purpose: always invoked via .call(window, …) and the exact original reference is restored in the finally block below
 		const originalAddEventListener = window.addEventListener;
 
 		// Intercept window.addEventListener for the duration of super()
